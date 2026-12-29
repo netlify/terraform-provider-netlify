@@ -38,6 +38,9 @@ generate: ## Generate Terraform docs.
 #  - Then makes a chain of fixes to the merged schema
 #
 # This is order sensitive: E.g. we _must_ merge the patch in before we mutate the schema.
+#
+# The last step keeps the client on plain JSON errors: it drops the problem details content types
+# from responses, and the whole "content" if no schema is left, so errors generate as if undescribed.
 $(OPENAPI_SCHEMA): $(INPUT_OPENAPI_SCHEMA) openapi.json.patch ## Generate a patched copy of Netlify's external OpenAPI schema suitable for use by the API client generator.
 ifndef INPUT_OPENAPI_SCHEMA
 	@echo "INPUT_OPENAPI_SCHEMA must be set to a local path"
@@ -67,6 +70,7 @@ endif
 		| jq 'del(.components.schemas.PartialSite.required)' \
 		| jq 'del(.components.schemas.DnsRecord.properties.target)' \
 		| jq '.components.schemas.DnsRecord.required |= map(select(. != "target"))' \
+		| jq '(.paths[][].responses?[]? | select(.content | . and (has("application/problem+json") or has("application/vnd.netlify.problem+json")))) |= (del(.content["application/problem+json", "application/vnd.netlify.problem+json"]) | if any(.content[]; .schema) then . else del(.content) end)' \
 		> $@
 
 clean-client: ## Remove existing generated API client files.
